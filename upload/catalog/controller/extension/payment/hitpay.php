@@ -81,6 +81,8 @@ class ControllerExtensionPaymentHitPay extends Controller {
 
             if (!$this->isPaymentForOrder($payload, $order_info)) {
                 $this->logWebhook('webhook skipped: amount or currency does not match the order');
+                // The customer paid but the order stays unpaid, so record it even when HitPay logging is off.
+                $this->log->write('HitPay: payment for order ' . $order_id . ' was not applied because its amount or currency does not match the order.');
                 return;
             }
 
