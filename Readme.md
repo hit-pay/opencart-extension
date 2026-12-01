@@ -108,3 +108,7 @@
 
 = 1.2.3 =
 - Fixed. Undefined order_id
+
+= 1.2.4 =
+- Fixed. Orders were marked as paid when HitPay sent a webhook for a failed payment.
+- The webhook now checks the signature with a timing-safe comparison, rejects it when no salt is set, and pays the order only when the amount and currency match the order.
