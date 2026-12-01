@@ -24,7 +24,10 @@ class ControllerExtensionPaymentHitPay extends Controller {
                 $logger->write($this->request->get);
             }
 
-            if ($this->request->get['status'] == 'canceled') {
+            $status = isset($this->request->get['status']) ? $this->request->get['status'] : '';
+            $isPaymentUnsuccessful = $status === 'canceled' || $status === 'failed';
+
+            if ($isPaymentUnsuccessful) {
                 $this->response->redirect($this->url->link('checkout/failure', '', true));
             } else {
                 
