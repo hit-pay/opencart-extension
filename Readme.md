@@ -108,3 +108,10 @@
 
 = 1.2.3 =
 - Fixed. Undefined order_id
+
+= 1.2.4 =
+- Fixed. Orders were marked as paid when HitPay sent a webhook for a failed payment.
+- The webhook now checks the signature with a timing-safe comparison, rejects it when no salt is set, and pays the order only when the amount and currency match the order.
+- A second payment for an order that is already paid is written to the OpenCart error log, so the merchant can refund it.
+- The success page shows a failed payment instead of waiting.
+- Requires PHP 5.6 or later.
