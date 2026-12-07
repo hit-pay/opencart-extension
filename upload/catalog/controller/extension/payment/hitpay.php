@@ -63,6 +63,7 @@ class ControllerExtensionPaymentHitPay extends Controller {
             $isPaymentCompleted = isset($payload['status']) && $payload['status'] === 'completed';
 
             if (!$isPaymentCompleted) {
+                $this->saveUnpaidStatus($payload);
                 $this->logWebhook('webhook skipped: payment is not completed');
                 return;
             }
@@ -99,6 +100,15 @@ class ControllerExtensionPaymentHitPay extends Controller {
 
             if ($isOrderAlreadyPaid) {
                 $this->logWebhook('webhook skipped: order is already paid');
+
+                $paymentId = isset($payload['payment_id']) ? $payload['payment_id'] : '';
+                $isAnotherPayment = !isset($savedPayment['payment_id']) || $savedPayment['payment_id'] !== $paymentId;
+
+                if ($isAnotherPayment) {
+                    // The customer paid twice for one order. Record it even when HitPay logging is off, so the merchant can refund the extra payment.
+                    $this->log->write('HitPay: order ' . $order_id . ' is already paid, so payment ' . $paymentId . ' was not applied. Refund it in the HitPay dashboard.');
+                }
+
                 return;
             }
 
@@ -140,6 +150,39 @@ class ControllerExtensionPaymentHitPay extends Controller {
             $expectedHmac = \HitPay\Client::generateSignatureArray($salt, $signedFields);
 
             return hash_equals($expectedHmac, $payload['hmac']);
+	}
+
+	private function saveUnpaidStatus($payload) {
+            $order_id = isset($payload['reference_number']) ? (int)$payload['reference_number'] : 0;
+
+            if ($order_id <= 0 || !isset($payload['status'])) {
+                return;
+            }
+
+            $this->load->model('checkout/order');
+
+            if (!$this->model_checkout_order->getOrder($order_id)) {
+                return;
+            }
+
+            $this->load->model('extension/payment/hitpay');
+
+            $savedResponse = $this->model_extension_payment_hitpay->getPaymentData($order_id);
+            $savedPayment = $savedResponse ? json_decode($savedResponse, true) : [];
+
+            if (isset($savedPayment['status']) && $savedPayment['status'] === 'completed') {
+                return;
+            }
+
+            // Save only the status, so the success page can show that the payment failed.
+            // Without a payment_id the admin order page offers no refund for this charge.
+            $statusResponse = json_encode(['status' => $payload['status']]);
+
+            if ($savedResponse) {
+                $this->model_extension_payment_hitpay->replacePaymentData($order_id, $statusResponse);
+            } else {
+                $this->model_extension_payment_hitpay->addPaymentData($order_id, $statusResponse);
+            }
 	}
 
 	private function isPaymentForOrder($payload, $order_info) {
